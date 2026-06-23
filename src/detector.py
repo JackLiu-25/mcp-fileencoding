@@ -115,6 +115,10 @@ def detect_encoding(data: bytes) -> EncodingResult:
     return EncodingResult(encoding='gbk', confidence=0.5)
 
 
+# 需要 CRLF 换行符的源文件扩展名（Windows 平台 + VS2015 编译器要求）
+_SOURCE_EXTENSIONS = {'.h', '.cpp', '.rc', '.py'}
+
+
 def detect_file_encoding(file_path: str | Path) -> EncodingResult:
     """
     检测文件编码（仅读取前 32KB 用于检测）
@@ -135,5 +139,12 @@ def detect_file_encoding(file_path: str | Path) -> EncodingResult:
         except UnicodeDecodeError:
             if _try_decode(data, 'gbk'):
                 return EncodingResult(encoding='gbk', confidence=0.9)
+
+    # 项目规则：源文件(.h/.cpp/.rc/.py)统一标记为 GBK
+    # （纯 ASCII 文件在 GBK/UTF-8 下字节完全相同，标记为 GBK 符合项目规范）
+    if path.suffix.lower() in _SOURCE_EXTENSIONS and result.encoding == 'utf-8':
+        has_high = bool(data.translate(None, _DEL_ASCII))
+        if not has_high:
+            return EncodingResult(encoding='gbk', confidence=1.0)
 
     return result

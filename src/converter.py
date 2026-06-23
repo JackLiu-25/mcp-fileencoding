@@ -61,13 +61,55 @@ def read_file_as_utf8(file_path: str | Path, encoding: str) -> tuple[str, list[s
     return decode_to_utf8(data, encoding)
 
 
+# 需要 CRLF 换行符的源文件扩展名（Windows 平台 + VS2015 编译器要求）
+_CRLF_EXTENSIONS = {'.h', '.cpp', '.rc', '.py'}
+
+
+def _detect_line_ending(file_path: Path) -> str | None:
+    """Detect existing line ending style. Returns '\r\n', '\n', or None.
+    Also handles UTF-16 LE/BE files where newline is 2-byte encoded."""
+    try:
+        with open(file_path, 'rb') as f:
+            chunk = f.read(4096)
+        # Check for ASCII CRLF first
+        if b'\r\n' in chunk:
+            return '\r\n'
+        # Check for UTF-16 LE CRLF (0d 00 0a 00)
+        if b'\x0d\x00\x0a\x00' in chunk:
+            return '\r\n'
+        # Check for UTF-16 BE CRLF (00 0d 00 0a)
+        if b'\x00\x0d\x00\x0a' in chunk:
+            return '\r\n'
+        # Check for bare LF (ASCII or UTF-16)
+        if b'\n' in chunk or b'\x0a\x00' in chunk or b'\x00\x0a' in chunk:
+            return '\n'
+    except (OSError, FileNotFoundError):
+        pass
+    return None
+
+
 def write_file_from_utf8(file_path: str | Path, content: str, encoding: str) -> list[str]:
-    """
-    将 UTF-8 内容写入文件（转换为目标编码）
-    返回警告列表
+    """Write UTF-8 content to file, converting to target encoding.
+
+    Line ending rules (applied by both edit_file_with_encoding and write_file_with_encoding):
+    1. Modifying existing file -> preserve original line endings (CRLF or LF)
+    2. Creating new .h/.cpp/.rc/.py source file -> default to CRLF
+    3. Creating other new files -> keep content's original line endings
     """
     path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+
+    if path.exists():
+        # 修改已有文件：保留原始换行符风格
+        original_le = _detect_line_ending(path)
+        if original_le == '\r\n':
+            content = content.replace('\r\n', '\n').replace('\n', '\r\n')
+        elif original_le == '\n':
+            content = content.replace('\r\n', '\n')
+        # 检测不到（空文件等），不做转换
+    elif path.suffix.lower() in _CRLF_EXTENSIONS:
+        # 新建源文件：默认 CRLF
+        content = content.replace('\r\n', '\n').replace('\n', '\r\n')
 
     data, warnings = encode_from_utf8(content, encoding)
     with open(path, 'wb') as f:

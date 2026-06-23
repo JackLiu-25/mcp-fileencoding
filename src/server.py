@@ -196,19 +196,31 @@ async def handle_edit_file(arguments: dict[str, Any]) -> list[TextContent]:
 
         content, read_warnings = read_file_as_utf8(file_path, target_encoding)
 
-        if old_string not in content:
+        # Normalize line endings for matching: the file may have \r\n but
+        # the AI's old_string typically uses \n. Normalize both to \n before
+        # comparison, then restore line endings after replacement.
+        content_has_crlf = '\r\n' in content
+        old_string_normalized = old_string.replace('\r\n', '\n')
+        content_normalized = content.replace('\r\n', '\n')
+        new_string_normalized = new_string.replace('\r\n', '\n')
+
+        if old_string_normalized not in content_normalized:
             return _error("未找到要替换的文本，请检查 old_string 是否准确")
 
-        count = content.count(old_string)
+        count = content_normalized.count(old_string_normalized)
         if count > 1 and not replace_all:
             return _error(f"要替换的文本出现了 {count} 次。请提供更具体的上下文，或设置 replace_all=true")
 
         if replace_all:
-            new_content = content.replace(old_string, new_string)
+            new_content = content_normalized.replace(old_string_normalized, new_string_normalized)
             actual_count = count
         else:
-            new_content = content.replace(old_string, new_string, 1)
+            new_content = content_normalized.replace(old_string_normalized, new_string_normalized, 1)
             actual_count = 1
+
+        # Restore CRLF line endings if the original file had them
+        if content_has_crlf:
+            new_content = new_content.replace('\n', '\r\n')
 
         write_warnings = write_file_from_utf8(file_path, new_content, target_encoding)
 
