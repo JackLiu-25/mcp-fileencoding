@@ -15,6 +15,8 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
+import subprocess
+import os
 
 _src_dir = Path(__file__).parent.resolve()
 if str(_src_dir) not in sys.path:
@@ -29,6 +31,60 @@ from converter import decode_to_utf8, read_file_as_utf8, write_file_from_utf8, i
 from encoding_store import store_encoding, get_encoding, has_encoding, get_all_encodings
 
 server = Server("encoding-server")
+
+# ── Formatter 配置 ─────────────────────────────────────────
+
+_C_CPP_EXTENSIONS = {'.c', '.cpp', '.h', '.hpp', '.cxx', '.hxx', '.cc', '.hh', '.ino'}
+
+_PYTHON_EXE = sys.executable
+_VERIFY_SCRIPT = str(_src_dir / 'verify_encoding.py')
+_ASTYLE_EXE = r'C:\Users\DELL\App\astyle\AStyle\build\vs2022\x64\bin\astyle.exe'
+_ASTYLE_FLAGS = [
+    '--style=allman', '-k1', '-W1',
+    '-p', '-j', '-H', '-c', '-U', '-w', '-S', '-M', '-z1',
+    '-n', '--delete-empty-lines', '--break-blocks'
+]
+
+def _run_formatters_sync(file_path_str: str) -> list[str]:
+    """写入后运行 formatter。C/C++ 文件: verify_encoding + astyle; 其他: 仅 verify_encoding。"""
+    messages = []
+    ext = Path(file_path_str).suffix.lower()
+    is_cpp = ext in _C_CPP_EXTENSIONS
+
+    # verify_encoding: 编码修复 + CRLF 转换
+    try:
+        r = subprocess.run(
+            [_PYTHON_EXE, _VERIFY_SCRIPT, file_path_str],
+            capture_output=True, text=True, timeout=30
+        )
+        out = r.stdout.strip()
+        if out:
+            messages.append(out)
+        if r.returncode != 0:
+            err = r.stderr.strip()
+            if err:
+                messages.append(f"verify_encoding stderr: {err}")
+    except Exception as e:
+        messages.append(f"verify_encoding error: {e}")
+
+    # astyle: C/C++ 代码格式化
+    if is_cpp:
+        try:
+            r = subprocess.run(
+                [_ASTYLE_EXE] + _ASTYLE_FLAGS + [file_path_str],
+                capture_output=True, text=True, timeout=30
+            )
+            out = r.stdout.strip()
+            if out:
+                messages.append(out)
+            if r.returncode != 0:
+                err = r.stderr.strip()
+                if err:
+                    messages.append(f"astyle stderr: {err}")
+        except Exception as e:
+            messages.append(f"astyle error: {e}")
+
+    return messages
 
 
 def _error(error: str) -> list[TextContent]:
@@ -224,6 +280,8 @@ async def handle_edit_file(arguments: dict[str, Any]) -> list[TextContent]:
 
         write_warnings = write_file_from_utf8(file_path, new_content, target_encoding)
 
+        fmt_msgs = _run_formatters_sync(str(file_path))
+
         result: dict[str, Any] = {
             "success": True,
             "path": str(file_path),
@@ -231,7 +289,7 @@ async def handle_edit_file(arguments: dict[str, Any]) -> list[TextContent]:
             "replacements": actual_count,
             "message": f"已替换 {actual_count} 处，编码: {target_encoding}",
         }
-        all_warnings = read_warnings + write_warnings
+        all_warnings = read_warnings + write_warnings + fmt_msgs
         if all_warnings:
             result["warnings"] = all_warnings
         return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
@@ -251,6 +309,8 @@ async def handle_write_file(arguments: dict[str, Any]) -> list[TextContent]:
 
         warnings = write_file_from_utf8(file_path, content, target_encoding)
 
+        fmt_msgs = _run_formatters_sync(str(file_path))
+
         content_preview = content[:50] + "..." if len(content) > 50 else content
         content_preview = content_preview.replace('\n', ' ').replace('\r', '')
 
@@ -261,8 +321,9 @@ async def handle_write_file(arguments: dict[str, Any]) -> list[TextContent]:
             "size": len(content),
             "preview": content_preview,
         }
-        if warnings:
-            result["warnings"] = warnings
+        all_warnings = warnings + fmt_msgs
+        if all_warnings:
+            result["warnings"] = all_warnings
         return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
 
     except Exception as e:
