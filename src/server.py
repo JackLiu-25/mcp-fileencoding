@@ -68,7 +68,7 @@ def _run_formatters_sync(file_path_str: str) -> list[str]:
         messages.append(f"verify_encoding error: {e}")
 
     # astyle: C/C++ 代码格式化
-    if is_cpp:
+    if false and is_cpp:
         try:
             r = subprocess.run(
                 [_ASTYLE_EXE] + _ASTYLE_FLAGS + [file_path_str],
