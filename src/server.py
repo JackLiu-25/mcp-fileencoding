@@ -16,7 +16,6 @@ import sys
 from pathlib import Path
 from typing import Any
 import subprocess
-import os
 
 _src_dir = Path(__file__).parent.resolve()
 if str(_src_dir) not in sys.path:
@@ -34,28 +33,21 @@ server = Server("encoding-server")
 
 # ── Formatter 配置 ─────────────────────────────────────────
 
-_C_CPP_EXTENSIONS = {'.c', '.cpp', '.h', '.hpp', '.cxx', '.hxx', '.cc', '.hh', '.ino'}
-
 _PYTHON_EXE = sys.executable
 _VERIFY_SCRIPT = str(_src_dir / 'verify_encoding.py')
-_ASTYLE_EXE = r'C:\Users\DELL\App\astyle\AStyle\build\vs2022\x64\bin\astyle.exe'
-_ASTYLE_FLAGS = [
-    '--style=allman', '-k1', '-W1',
-    '-p', '-j', '-H', '-c', '-U', '-w', '-S', '-M', '-z1',
-    '-n', '--delete-empty-lines', '--break-blocks'
-]
+
 
 def _run_formatters_sync(file_path_str: str) -> list[str]:
-    """写入后运行 formatter。C/C++ 文件: verify_encoding + astyle; 其他: 仅 verify_encoding。"""
-    messages = []
-    ext = Path(file_path_str).suffix.lower()
-    is_cpp = ext in _C_CPP_EXTENSIONS
+    """写入后运行 verify_encoding（编码修复 + CRLF 转换）。"""
+    messages: list[str] = []
 
     # verify_encoding: 编码修复 + CRLF 转换
     try:
         r = subprocess.run(
             [_PYTHON_EXE, _VERIFY_SCRIPT, file_path_str],
-            capture_output=True, text=True, timeout=30
+            capture_output=True, text=True, timeout=30,
+            # Do not inherit the MCP stdin pipe: the child can block on it at startup.
+            stdin=subprocess.DEVNULL
         )
         out = r.stdout.strip()
         if out:
@@ -66,23 +58,6 @@ def _run_formatters_sync(file_path_str: str) -> list[str]:
                 messages.append(f"verify_encoding stderr: {err}")
     except Exception as e:
         messages.append(f"verify_encoding error: {e}")
-
-    # astyle: C/C++ 代码格式化
-    if false and is_cpp:
-        try:
-            r = subprocess.run(
-                [_ASTYLE_EXE] + _ASTYLE_FLAGS + [file_path_str],
-                capture_output=True, text=True, timeout=30
-            )
-            out = r.stdout.strip()
-            if out:
-                messages.append(out)
-            if r.returncode != 0:
-                err = r.stderr.strip()
-                if err:
-                    messages.append(f"astyle stderr: {err}")
-        except Exception as e:
-            messages.append(f"astyle error: {e}")
 
     return messages
 

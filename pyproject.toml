@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "MCP 服务器，解决 AI 编码助手在 Windows 下读写 GBK/GB18030 等非 UTF-8 文件时乱码的问题"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp>=1.0.0",
+    "mcp>=1.0.0,<2",
     "charset-normalizer>=3.0.0",
 ]
 
