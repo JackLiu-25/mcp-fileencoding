@@ -87,7 +87,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="read_file_with_encoding",
-            description="读取文件（自动检测编码），返回UTF-8内容。",
+            description="读取文件（自动检测编码，支持 GBK/GB18030/UTF-8 等，适用于 .ui、.cpp、.h 等任意文本文件），返回UTF-8内容。",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -98,7 +98,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="write_file_with_encoding",
-            description="写入文件（自动转回原始编码）。如需局部修改，请优先使用 edit_file_with_encoding。",
+            description="写入文件（自动转回原始编码；.ui 等 XML 文件保持原编码）。如需局部修改，请优先使用 edit_file_with_encoding。",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -111,7 +111,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="edit_file_with_encoding",
-            description="局部修改文件(字符串替换),适合小修改。",
+            description="局部修改文件(字符串替换),适合小修改；写入时保持原编码（含 .ui）。",
             inputSchema={
                 "type": "object",
                 "properties": {

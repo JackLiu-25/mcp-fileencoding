@@ -60,6 +60,13 @@ claude mcp add fileencoding -- python /path/to/mcp-fileencoding/src/server.py
 | `get_file_encoding` | 查询文件的编码记录 |
 | `list_all_encodings` | 列出所有已记录的编码 |
 
+### 支持 `.ui` 等 XML / 文本文件
+
+MCP 工具不限制扩展名，`.ui`（Qt Designer XML）也可以直接读写：
+
+- 读取：自动检测编码（UTF-8 / GBK / GB18030 等）并转为 UTF-8 返回。
+- 写入 / 局部修改：按读取时记录的编码写回。写入后的 `verify_encoding` 只会对 XML 声明为 GBK 族的 `.ui`/`.qrc`/`.xml` 做 GBK+CRLF 规范化；声明为 UTF-8（或无声明）的 XML 文件保持原编码，不会被强制转成 GBK，避免“GBK 字节 + UTF-8 声明”导致 `uic`/`rcc` 解析失败。
+
 ### 方式一：PreToolUse Hook（推荐）
 
 通过 Claude Code 的 Hook 机制，在 AI 每次调用 Read/Write/Edit 工具时自动检查文件类型并提示使用 MCP。比系统提示词更可靠，多轮对话中不会失效。
@@ -75,7 +82,7 @@ claude mcp add fileencoding -- python /path/to/mcp-fileencoding/src/server.py
         "hooks": [
           {
             "type": "prompt",
-            "prompt": "检查 $ARGUMENTS 中的文件路径，如果文件扩展名是 .cpp、.h 或 .lsp，则：\n- 对于 Read 操作：使用 mcp__fileencoding__read_file_with_encoding 代替 Read 工具\n- 对于 Write/Edit 操作：使用 mcp__fileencoding__write_file_with_encoding 代替 Write/Edit 工具\n\n返回 JSON: {\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"提示信息\"}}"
+            "prompt": "检查 $ARGUMENTS 中的文件路径，如果文件扩展名是 .cpp、.h、.lsp 或 .ui，则：\n- 对于 Read 操作：使用 mcp__fileencoding__read_file_with_encoding 代替 Read 工具\n- 对于 Write/Edit 操作：使用 mcp__fileencoding__write_file_with_encoding 代替 Write/Edit 工具\n\n返回 JSON: {\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"提示信息\"}}"
           }
         ]
       }
@@ -84,14 +91,14 @@ claude mcp add fileencoding -- python /path/to/mcp-fileencoding/src/server.py
 }
 ```
 
-按需修改匹配的文件扩展名（`.cpp`、`.h`、`.lsp` 等）。
+按需修改匹配的文件扩展名（`.cpp`、`.h`、`.lsp`、`.ui` 等）。
 
 ### 方式二：系统提示词
 
 在 Claude Code 中通过 `--system-prompt` 参数或项目 `CLAUDE.md` 文件添加提示词：
 
 ```bash
-claude --system-prompt "在读取和修改 .cpp/.h/.lsp/.txt 等文本文件时，使用 fileencoding MCP。.py/.js/.html 等文件不需要使用。其他文件一般不需要使用，只有遇到读取文本乱码后才尝试使用。"
+claude --system-prompt "在读取和修改 .cpp/.h/.lsp/.ui/.txt 等文本文件时，使用 fileencoding MCP。.py/.js/.html 等文件不需要使用。其他文件一般不需要使用，只有遇到读取文本乱码后才尝试使用。"
 ```
 
 **注意**：系统提示词在长对话中可能被 AI 忽略，PreToolUse Hook 是更可靠的选择。
@@ -109,6 +116,8 @@ claude --system-prompt "在读取和修改 .cpp/.h/.lsp/.txt 等文本文件时�
 - 编码记录存储在内存中，MCP 服务器重启后清空
 - 写入文件时如果编码记录已丢失，需要手动指定 `encoding` 参数
 - 检测基于文件内容，短文本可能不够准确，建议文件内容不少于几十个汉字
+- `.ui` 文件以文件内的 XML 编码声明为准，不要用按 UTF-8 强制读取的工具直接读 GBK 文件
+- `verify_encoding` 仍会把 `SOURCE_EXTENSIONS` 中的普通文本/源码扩展名（如 `.py`、`.json`、`.cpp`）规范化为 GBK+CRLF，因此 UTF-8 的 `.py`/`.json` 等文件不要用本 MCP 写入
 
 ## 开发
 

@@ -1,6 +1,7 @@
 """
 verify_encoding.py - 将非GBK编码的源文件转换为GBK+CRLF格式
 支持 opencode.json 中 gbk-encoding-fix formatter 定义的所有扩展名。
+声明为 UTF-8（或无声明）的 .ui/.qrc/.xml 保持原编码，避免破坏 XML 编码声明。
 调用方式:
     python verify_encoding.py <path1> [path2 ...] [--dry-run] [--verbose]
 """
@@ -8,6 +9,7 @@ verify_encoding.py - 将非GBK编码的源文件转换为GBK+CRLF格式
 import os
 import sys
 import argparse
+import re
 from collections import OrderedDict
 
 SOURCE_EXTENSIONS = {
@@ -77,6 +79,28 @@ COMMON_ENCODINGS = [
     "latin-1",
 ]
 
+# XML 声明中的 encoding 属性，例如 <?xml version="1.0" encoding="UTF-8"?>
+_XML_DECL_ENCODING_RE = re.compile(
+    rb'<\?xml[^>]*?encoding\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE
+)
+
+GBK_FAMILY_ENCODINGS = ("gbk", "gb2312", "gb18030")
+
+# XML 规范默认编码为 UTF-8；这些扩展名没有 XML 声明时也按 UTF-8 保护
+XML_UTF8_DEFAULT_EXTENSIONS = (".ui", ".qrc", ".xml")
+
+
+def _normalize_encoding_name(name):
+    return name.strip().lower().replace("-", "").replace("_", "")
+
+
+def declared_xml_encoding(raw):
+    """返回 XML 声明中声明的编码名（小写），没有声明时返回 None。"""
+    match = _XML_DECL_ENCODING_RE.search(raw[:1024])
+    if not match:
+        return None
+    return match.group(1).decode("ascii", "ignore").strip().lower()
+
 
 def detect_encoding(raw):
     for bom, enc in BOM_MAP.items():
@@ -136,6 +160,18 @@ def convert_file(filepath, dry_run=False):
 
     if not raw:
         return "skip_empty", None
+
+    # XML 文件（.ui/.qrc/.xml 等）的编码由 XML 声明决定（实际项目大多声明 UTF-8）。
+    # 只有声明为 GBK 族的 XML 才允许走下面的 GBK+CRLF 规范化；其余情况保持原编码，
+    # 避免把 UTF-8 声明文件写成 GBK 字节（"GBK 字节 + UTF-8 声明"会让解析失败）。
+    ext = os.path.splitext(filepath)[1].lower()
+    declared = declared_xml_encoding(raw)
+    if declared is not None:
+        if _normalize_encoding_name(declared) not in GBK_FAMILY_ENCODINGS:
+            return "skip_preserved", None
+    elif ext in XML_UTF8_DEFAULT_EXTENSIONS:
+        # XML 默认编码是 UTF-8，无声明时也不能强制转成 GBK
+        return "skip_preserved", None
 
     encoding, bom = detect_encoding(raw)
     is_gbk = encoding.lower() in ("gbk", "gb2312", "gb18030", "ascii")
@@ -242,6 +278,7 @@ def collect_files(paths):
 
 LABELS = {
     "skip_ok": "[OK]",
+    "skip_preserved": "[PRESERVED]",
     "skip_empty": "[EMPTY]",
     "fixed_crlf": "[FIXED CRLF]",
     "converted": "[CONVERT]",
@@ -297,6 +334,7 @@ def main():
 
     stats = {
         "skip_ok": 0,
+        "skip_preserved": 0,
         "skip_empty": 0,
         "fixed_crlf": 0,
         "converted": 0,
@@ -326,6 +364,7 @@ def main():
     print("=" * 60)
     print("Summary:")
     print("  Already OK (GBK+CRLF):  %d" % stats["skip_ok"])
+    print("  Preserved (XML encoding):%d" % stats["skip_preserved"])
     print("  CRLF fixed:              %d" % stats["fixed_crlf"])
     print("  Converted to GBK+CRLF:   %d" % stats["converted"])
     print("  Dry-run (would convert): %d" % (stats["dry_run"] + stats["dry_run_crlf"]))
