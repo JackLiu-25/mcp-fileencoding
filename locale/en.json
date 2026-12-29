@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "File encoding MCP",
+    "description": "Adds the fileencoding MCP server for reading text files with automatic GBK/GB18030/UTF-8 detection and writing them back in their original encoding, including Qt .ui, .qrc and .xml files. Requires Python 3.10+ with pip or uv; Python packages may be installed on first start."
+  }
+}

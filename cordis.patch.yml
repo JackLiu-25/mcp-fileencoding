@@ -1,0 +1,5 @@
+# DSH composition layer for this bundle. When the bundle is selected, the
+# package's Host plugin registers the fileencoding MCP server with mcpManager.
+- insert:
+    - id: mcp-fileencoding
+      name: dsh-mcp-fileencoding

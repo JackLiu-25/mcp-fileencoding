@@ -1,0 +1,55 @@
+{
+  "name": "dsh-mcp-fileencoding",
+  "version": "0.2.0",
+  "description": "DSH bundle that registers the fileencoding MCP server: detect GBK/GB18030/UTF-8 when reading and keep the original encoding when writing text and XML files such as .ui, .qrc and .xml.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "icon": "icon.svg",
+  "files": [
+    "index.js",
+    "bin/launch.mjs",
+    "src",
+    "requirements.txt",
+    "pyproject.toml",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test:dsh": "node --test tests/test_dsh_plugin.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "encoding",
+    "gbk",
+    "utf-8"
+  ],
+  "engines": {
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0",
+    "node": ">=22"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JackLiu-25/mcp-fileencoding.git"
+  },
+  "homepage": "https://github.com/JackLiu-25/mcp-fileencoding#readme",
+  "bugs": {
+    "url": "https://github.com/JackLiu-25/mcp-fileencoding/issues"
+  },
+  "license": "MIT"
+}
