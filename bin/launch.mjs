@@ -12,7 +12,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -92,6 +92,14 @@ function findUv() {
     timeout: 10000,
   })
   return result.status === 0 ? 'uv' : null
+}
+
+function uvWithArgs() {
+  return readFileSync(REQUIREMENTS, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .flatMap((requirement) => ['--with', requirement])
 }
 
 function findBootstrapPython() {
@@ -190,10 +198,7 @@ if (python) {
   runChild('uv', [
     'run',
     '--no-project',
-    '--with',
-    'mcp>=1.0.0,<2',
-    '--with',
-    'charset-normalizer>=3.0.0',
+    ...uvWithArgs(),
     'python',
     SERVER,
   ])

@@ -22,13 +22,14 @@ Windows 中文环境下，很多项目（C/C++、Lisp 等）的源文件使用 G
 ### 在 DSH 中安装
 
 - 让 agent 调用 `plugin_manager`：`action: "install_bundle"`，`target` 使用 `github:JackLiu-25/mcp-fileencoding`（生产环境建议带完整 commit，例如 `github:JackLiu-25/mcp-fileencoding#<commit>`）。
+- 如果 `plugin_manager` 提示连接 GitHub 超时（其默认连通性预检只有 5 秒），可重试，或先 `git clone` 后用本地目录安装。
 - 或在 DSH **Plugins** 页面添加本仓库（可先 `git clone https://github.com/JackLiu-25/mcp-fileencoding.git`，再选择本地目录）。
 - 安装后查看 **Plugins** 中 `dsh-mcp-fileencoding` 是否启用；新会话中调用 `mcp__fileencoding__read_file_with_encoding` 验证。
 
 ### 运行要求与启动方式
 
 - 需要 Python 3.10+（带 pip）或 `uv`。插件不要求 npm 依赖，也没有安装脚本。
-- 启动器 `bin/launch.mjs` 按以下顺序寻找可用的 Python：环境变量 `FILEENCODING_PYTHON` → 仓库内 `.venv` → `$DSH_HOME/cache/mcp-fileencoding-venv` → `python` / `py -3` / `python3` → `uv run --with mcp --with charset-normalizer` → 用系统 Python 自动创建 `$DSH_HOME/cache/mcp-fileencoding-venv` 并安装 `requirements.txt`。
+- 启动器 `bin/launch.mjs` 按以下顺序寻找可用的 Python：环境变量 `FILEENCODING_PYTHON` → 仓库内 `.venv` → `$DSH_HOME/cache/mcp-fileencoding-venv`（可用 `FILEENCODING_VENV` 覆盖目录）→ `python` / `py -3` / `python3` → `uv run --with ...` → 用系统 Python 自动创建 `$DSH_HOME/cache/mcp-fileencoding-venv` 并安装 `requirements.txt`。
 - 第一次启动可能需要下载 Python 依赖；插件把 MCP 启动超时设为 180 秒。离线环境请提前安装依赖并设置 `FILEENCODING_PYTHON` 指向可用的 Python 解释器。设置 `FILEENCODING_AUTO_INSTALL=0` 可关闭自动创建 venv。
 - 如果已经手工配置了 `serverName: fileencoding` 的 MCP 行（例如 profile 的 `cordis.patch.yml`），请先禁用或移除该手工行，否则会与插件注册的 `fileencoding` 同名冲突。
 - 调试启动器可直接运行 `node bin/launch.mjs`，它会继承 stdio 并按上述顺序拉起 `src/server.py`。

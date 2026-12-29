@@ -16,6 +16,8 @@ test('package declares a DSH bundle with metadata and an original icon', async (
   assert.ok(pkg.exports?.['./locale/*.json'])
   assert.ok(pkg.exports?.['./icon'])
   assert.ok(existsSync(path.join(PACKAGE_DIR, pkg.icon)))
+  assert.ok(existsSync(path.join(PACKAGE_DIR, 'LICENSE')))
+  assert.ok(pkg.files?.includes('LICENSE'))
   for (const locale of ['en.json', 'zh.json']) {
     const meta = JSON.parse(await readFile(path.join(PACKAGE_DIR, 'locale', locale), 'utf8'))
     assert.ok(meta.meta?.title)
@@ -44,16 +46,28 @@ function findPythonForTest() {
   })
 }
 
-test('launcher serves MCP over stdio and lists the encoding tools', { skip: !findPythonForTest() && 'no Python with mcp installed' }, async () => {
-  const python = findPythonForTest()
+const PYTHON_FOR_TEST = findPythonForTest()
+const UV_FOR_TEST = spawnSync('uv', ['--version'], {
+  stdio: 'ignore',
+  windowsHide: true,
+  timeout: 10000,
+}).status === 0
+
+test('launcher serves MCP over stdio and lists the encoding tools', { skip: !PYTHON_FOR_TEST && !UV_FOR_TEST && 'no Python with mcp installed and no uv' }, async () => {
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+  if (PYTHON_FOR_TEST) {
+    env.FILEENCODING_PYTHON = PYTHON_FOR_TEST
+  } else {
+    delete env.FILEENCODING_PYTHON
+  }
   const child = spawn(process.execPath, [path.join(PACKAGE_DIR, 'bin', 'launch.mjs')], {
     cwd: PACKAGE_DIR,
-    env: { ...process.env, FILEENCODING_PYTHON: python, ELECTRON_RUN_AS_NODE: '1' },
+    env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let buffer = ''
   const messages = []
-  const waiters = []
+  const waiters = new Set()
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk) => {
     buffer += chunk
@@ -76,16 +90,19 @@ test('launcher serves MCP over stdio and lists the encoding tools', { skip: !fin
   })
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`)
   const waitForId = (id) => new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error(`timed out waiting for message ${id}`)), 20000)
     const check = () => {
       const found = messages.find((message) => message.id === id)
       if (found) {
         clearTimeout(timeout)
-        waiters.splice(waiters.indexOf(check), 1)
+        waiters.delete(check)
         resolve(found)
       }
     }
-    waiters.push(check)
+    const timeout = setTimeout(() => {
+      waiters.delete(check)
+      reject(new Error(`timed out waiting for message ${id}`))
+    }, 20000)
+    waiters.add(check)
     check()
   })
   try {

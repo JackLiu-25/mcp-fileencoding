@@ -34,6 +34,9 @@ export function apply(ctx) {
   if (process.env.FILEENCODING_AUTO_INSTALL) {
     env.FILEENCODING_AUTO_INSTALL = process.env.FILEENCODING_AUTO_INSTALL
   }
+  if (process.env.FILEENCODING_VENV) {
+    env.FILEENCODING_VENV = process.env.FILEENCODING_VENV
+  }
 
   ctx.mcpManager.register('fileencoding', {
     transport: 'stdio',

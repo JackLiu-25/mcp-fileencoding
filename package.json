@@ -14,13 +14,15 @@
   "files": [
     "index.js",
     "bin/launch.mjs",
-    "src",
+    "src/*.py",
     "requirements.txt",
     "pyproject.toml",
     "cordis.patch.yml",
     "locale",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "tests/test_dsh_plugin.mjs"
   ],
   "scripts": {
     "test:dsh": "node --test tests/test_dsh_plugin.mjs"
